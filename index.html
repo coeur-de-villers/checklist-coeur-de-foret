@@ -222,8 +222,16 @@
         border: 1px solid var(--line);
       }
       .recap-carte .btn + .btn { margin-top: 10px; }
-      .copie-msg { text-align: center; font-size: 0.92rem; color: var(--ok); min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+      .btn:disabled { opacity: 0.6; cursor: wait; }
+      .envoi-msg { text-align: center; font-size: 0.95rem; color: var(--alert); min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
       .note { font-size: 0.88rem; color: var(--ink-soft); margin-top: 14px; text-align: center; }
+
+      /* ---------- Confirmation ---------- */
+      #confirmation-zone { display: none; margin-top: 28px; }
+      #confirmation-zone.visible { display: block; }
+      .confirmation { text-align: center; padding: 28px 18px; }
+      .confirmation h2 { font-size: 1.35rem; color: var(--ok); margin-bottom: 8px; }
+      .confirmation p { margin: 0 0 18px; color: var(--ink-soft); }
     </style>
   </head>
   <body>
@@ -234,7 +242,7 @@
         <p>Le grand appartement (en haut). À remplir à la fin du ménage : signalez ce qui manque, pour qu'on sache quoi racheter.</p>
       </header>
 
-      <main>
+      <main id="formulaire">
         <!-- Étape 1 : les produits -->
         <section aria-labelledby="titre-produits">
           <div class="step-head">
@@ -272,7 +280,7 @@
 
         <div class="alerte" id="alerte" role="alert"></div>
 
-        <button type="button" class="btn btn-or" id="btn-recap">Voir le récap et l'envoyer</button>
+        <button type="button" class="btn btn-or" id="btn-recap">Voir le récap</button>
         <div class="actions-bas">
           <button type="button" class="btn-discret" id="btn-reset">Tout effacer et recommencer</button>
         </div>
@@ -282,24 +290,35 @@
           <div class="recap-carte">
             <h2>Votre récapitulatif</h2>
             <pre id="recap-texte"></pre>
-            <a class="btn btn-nuit" id="btn-mail" href="#">Envoyer par e-mail</a>
-            <button type="button" class="btn btn-or" id="btn-copie" style="margin-top:10px;">Copier le récap</button>
-            <p class="copie-msg" id="copie-msg"></p>
+            <button type="button" class="btn btn-nuit" id="btn-valider">Valider</button>
+            <p class="envoi-msg" id="envoi-msg" role="alert"></p>
           </div>
-          <p class="note">L'e-mail part à coeurbnb@gmail.com : c'est lui qui garde la trace de ce qu'il faut racheter.</p>
+          <p class="note">En touchant Valider, vos réponses arrivent directement dans le tableau.</p>
         </div>
       </main>
+
+      <!-- Confirmation après envoi -->
+      <div id="confirmation-zone" aria-live="polite">
+        <div class="recap-carte confirmation">
+          <h2>Merci, c'est envoyé ✓</h2>
+          <p>Vos réponses sont bien arrivées dans le tableau. Vous pouvez fermer cette page.</p>
+          <button type="button" class="btn btn-nuit" id="btn-nouveau">Faire un autre envoi</button>
+        </div>
+      </div>
     </div>
 
     <script>
       (function () {
         var logement = 'Cœur de Forêt';
+        var ENDPOINT = 'https://script.google.com/macros/s/AKfycbxi3wNb3N00-vHVPTLoG1TmwxwceDUdf8MgXnfnbDyZe4kUld21Y873JTnvIuxu3Sux/exec';
         var alerte = document.getElementById('alerte');
         var compteur = document.getElementById('compteur');
         var recapZone = document.getElementById('recap-zone');
         var recapTexte = document.getElementById('recap-texte');
-        var btnMail = document.getElementById('btn-mail');
-        var copieMsg = document.getElementById('copie-msg');
+        var btnValider = document.getElementById('btn-valider');
+        var envoiMsg = document.getElementById('envoi-msg');
+        var formulaire = document.getElementById('formulaire');
+        var confirmationZone = document.getElementById('confirmation-zone');
         var etatItems = Array.prototype.slice.call(document.querySelectorAll('.item-etat'));
 
         // Chaque produit : un bouton « Presque vide »,
@@ -360,9 +379,6 @@
           var s = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
           return s.charAt(0).toUpperCase() + s.slice(1);
         }
-        function dateCourte() {
-          return new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-        }
 
         document.getElementById('btn-recap').addEventListener('click', function () {
           alerte.classList.remove('visible');
@@ -388,28 +404,47 @@
           }
           var corps = lignes.join('\n');
           recapTexte.textContent = corps;
-          var objet = 'Consommables — ' + logement + ' — ' + dateCourte();
-          btnMail.href = 'mailto:coeurbnb@gmail.com?subject=' + encodeURIComponent(objet) + '&body=' + encodeURIComponent(corps);
-          copieMsg.textContent = '';
+          envoiMsg.textContent = '';
+          btnValider.disabled = false;
+          btnValider.textContent = 'Valider';
           recapZone.classList.add('visible');
           recapZone.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
 
-        document.getElementById('btn-copie').addEventListener('click', function () {
-          var texte = recapTexte.textContent;
-          function ok() { copieMsg.textContent = 'Récap copié — vous pouvez le coller où vous voulez.'; }
-          function ko() { copieMsg.textContent = 'Copie impossible ici : utilisez le bouton e-mail.'; }
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(texte).then(ok, ko);
-          } else {
-            var ta = document.createElement('textarea');
-            ta.value = texte;
-            ta.style.position = 'fixed'; ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            try { document.execCommand('copy') ? ok() : ko(); } catch (e) { ko(); }
-            document.body.removeChild(ta);
-          }
+        // Envoi direct dans le tableau : un toucher sur « Valider » suffit.
+        btnValider.addEventListener('click', function () {
+          var coches = produitsSignales();
+          var produits = coches.length > 0 ? coches.join('\n') : 'Rien à signaler : tout est en place.';
+          var message = document.getElementById('texte-libre').value.trim();
+          var params = new URLSearchParams();
+          params.append('logement', logement);
+          params.append('produits', produits);
+          params.append('message', message);
+
+          btnValider.disabled = true;
+          btnValider.textContent = 'Envoi en cours…';
+          envoiMsg.textContent = '';
+
+          fetch(ENDPOINT, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: params.toString()
+          }).then(function () {
+            formulaire.style.display = 'none';
+            confirmationZone.classList.add('visible');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }).catch(function () {
+            envoiMsg.textContent = "L'envoi n'a pas marché. Vérifiez la connexion internet et réessayez.";
+            btnValider.disabled = false;
+            btnValider.textContent = 'Valider';
+          });
+        });
+
+        document.getElementById('btn-nouveau').addEventListener('click', function () {
+          confirmationZone.classList.remove('visible');
+          formulaire.style.display = '';
+          document.getElementById('btn-reset').click();
         });
 
         document.getElementById('btn-reset').addEventListener('click', function () {
@@ -423,6 +458,9 @@
           document.getElementById('texte-libre').value = '';
           alerte.classList.remove('visible');
           recapZone.classList.remove('visible');
+          envoiMsg.textContent = '';
+          btnValider.disabled = false;
+          btnValider.textContent = 'Valider';
           majCompteur();
           window.scrollTo({ top: 0, behavior: 'smooth' });
         });
