@@ -147,6 +147,22 @@
       .niveau-btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #fff; }
       .niveau-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
+      /* ---------- Choix du nom ---------- */
+      .noms { display: grid; gap: 10px; }
+      .nom-btn {
+        min-height: 60px;
+        padding: 14px 16px;
+        font: inherit; font-size: 1.12rem; font-weight: 700;
+        color: var(--ink);
+        background: var(--surface);
+        border: 2px solid var(--line);
+        border-radius: var(--radius);
+        cursor: pointer;
+      }
+      .nom-btn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #fff; }
+      .nom-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+      .aide-nom { text-align: center; font-size: 0.95rem; color: var(--ink-soft); margin: 10px 0 0; }
+
       .compteur { margin: 12px 0 0 2px; font-size: 0.92rem; color: var(--ink-soft); }
       .compteur strong { color: var(--ink); }
 
@@ -243,6 +259,18 @@
       </header>
 
       <main id="formulaire">
+        <!-- Nom de la dame de ménage -->
+        <section aria-labelledby="titre-nom">
+          <div class="step-head">
+            <h2 id="titre-nom">Votre nom</h2>
+          </div>
+          <div class="noms" role="group" aria-label="Votre nom">
+            <button type="button" class="nom-btn" data-nom="Katarzyna" aria-pressed="false">Katarzyna</button>
+            <button type="button" class="nom-btn" data-nom="Sophie" aria-pressed="false">Sophie</button>
+            <button type="button" class="nom-btn" data-nom="Mara" aria-pressed="false">Mara</button>
+          </div>
+        </section>
+
         <!-- Étape 1 : les produits -->
         <section aria-labelledby="titre-produits">
           <div class="step-head">
@@ -290,7 +318,8 @@
           <div class="recap-carte">
             <h2>Votre récapitulatif</h2>
             <pre id="recap-texte"></pre>
-            <button type="button" class="btn btn-nuit" id="btn-valider">Valider</button>
+            <button type="button" class="btn btn-nuit" id="btn-valider" disabled>Valider</button>
+            <p class="aide-nom" id="aide-nom">Choisissez votre nom pour valider.</p>
             <p class="envoi-msg" id="envoi-msg" role="alert"></p>
           </div>
           <p class="note">En touchant Valider, vos réponses arrivent directement dans le tableau.</p>
@@ -344,6 +373,29 @@
           });
         });
 
+        // Choix du nom : un des trois gros boutons en haut de page.
+        // « Valider » reste désactivé tant qu'aucun nom n'est choisi.
+        var nomChoisi = null;
+        var nomBtns = Array.prototype.slice.call(document.querySelectorAll('.nom-btn'));
+        var aideNom = document.getElementById('aide-nom');
+        function majValider() {
+          var ok = !!nomChoisi;
+          btnValider.disabled = !ok;
+          if (aideNom) aideNom.style.display = ok ? 'none' : '';
+        }
+        nomBtns.forEach(function (b) {
+          b.addEventListener('click', function () {
+            var n = b.getAttribute('data-nom');
+            nomChoisi = (nomChoisi === n) ? null : n;
+            nomBtns.forEach(function (x) {
+              x.setAttribute('aria-pressed', x.getAttribute('data-nom') === nomChoisi ? 'true' : 'false');
+            });
+            majValider();
+            recapZone.classList.remove('visible');
+          });
+        });
+        majValider();
+
         function produitsSignales() {
           // Parcourt la liste dans l'ordre affiché : état choisi par produit.
           var res = [];
@@ -388,6 +440,7 @@
           lignes.push('Consommables — ' + logement);
           lignes.push('Lieu : Trosly-Breuil, 19 place des Fêtes');
           lignes.push('Date : ' + dateDuJour());
+          if (nomChoisi) lignes.push('Nom : ' + nomChoisi);
           lignes.push('');
           if (coches.length === 0 && !libre) {
             lignes.push('Rien à signaler : tout est en place.');
@@ -405,8 +458,8 @@
           var corps = lignes.join('\n');
           recapTexte.textContent = corps;
           envoiMsg.textContent = '';
-          btnValider.disabled = false;
           btnValider.textContent = 'Valider';
+          majValider();
           recapZone.classList.add('visible');
           recapZone.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
@@ -420,6 +473,7 @@
           params.append('logement', logement);
           params.append('produits', produits);
           params.append('message', message);
+          params.append('nom', nomChoisi || '');
 
           btnValider.disabled = true;
           btnValider.textContent = 'Envoi en cours…';
@@ -436,8 +490,8 @@
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }).catch(function () {
             envoiMsg.textContent = "L'envoi n'a pas marché. Vérifiez la connexion internet et réessayez.";
-            btnValider.disabled = false;
             btnValider.textContent = 'Valider';
+            majValider();
           });
         });
 
@@ -456,11 +510,13 @@
             });
           });
           document.getElementById('texte-libre').value = '';
+          nomChoisi = null;
+          nomBtns.forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
           alerte.classList.remove('visible');
           recapZone.classList.remove('visible');
           envoiMsg.textContent = '';
-          btnValider.disabled = false;
           btnValider.textContent = 'Valider';
+          majValider();
           majCompteur();
           window.scrollTo({ top: 0, behavior: 'smooth' });
         });
